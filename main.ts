@@ -71,7 +71,7 @@ function checkOne(entry: unknown, seen: Set<string>): string {
   if (typeof entry !== "string") {
     rejectPost(String(entry), "not a string");
   }
-  const bare = dropSuffix(entry);
+  const bare = dropSuffix(entry).replace(/\/$/, "");
   const found = STATUS_ADDRESS.exec(bare);
   if (found === null) {
     rejectPost(entry, "not an X status URL");
