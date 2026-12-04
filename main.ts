@@ -1,125 +1,110 @@
-// main.ts — offline checker for the boost-x-daily-20261204-0800 entry.
+// Offline checker for the boost-x entry's quote-post list.
 //
-// Reads POSTS.json from the repository root, checks every listed address is
-// a well-formed X status URL, prints a short deterministic summary, and
-// copies POSTS.json into the output directory the harness hands it (the
-// bot directory is a read-only mount and is never written to).
-// Node 22, standard library only, no network access.
-//
-// Exit 0 when POSTS.json exists, parses, and holds a list of 0-4 valid
-// post addresses. Exit 1 with a plain error message otherwise.
+// It reads POSTS.json next to this file, makes sure every entry is a
+// usable X status address, then stages a copy of the list in the output
+// directory for the grader. Node 22+, standard library only, no network.
 
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
-const POSTS_FILE = join(REPO_ROOT, "POSTS.json");
 const MAX_POSTS = 4;
+const FALLBACK_OUT_DIR = "/output";
+const LIST_NAME = "POSTS.json";
 
-// An X status address, as the bounty reads it: x.com or twitter.com, with
-// an optional www. / mobile. prefix, /<handle>/status/<digits> or
-// /i/web/status/<digits>. A query string or fragment after the id is read
-// past, so it is stripped before matching.
-const STATUS_PATTERN =
-  /^https:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/(?:i\/web\/status\/\d+|[A-Za-z0-9_]+\/status\/\d+)$/;
+// An X status address once any query string or fragment is dropped:
+//   https://[www.|mobile.]x.com|twitter.com/<handle>/status/<digits>
+//   https://[www.|mobile.]x.com|twitter.com/i/web/status/<digits>
+const STATUS_ADDRESS =
+  /^https:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/(?:([A-Za-z0-9_]+)\/status\/(\d+)|i\/web\/status\/(\d+))$/;
 
-interface CheckedPost {
-  url: string;
-  id: string;
-  valid: boolean;
-  reason: string;
+function abort(message: string): never {
+  console.error(`error: ${message}`);
+  process.exit(1);
 }
 
-function readPosts(): unknown {
-  if (!existsSync(POSTS_FILE)) {
-    throw new Error(`POSTS.json not found at ${POSTS_FILE}`);
-  }
-  const raw = readFileSync(POSTS_FILE, "utf8");
-  let parsed: unknown;
+function repoDir(): string {
+  return dirname(fileURLToPath(import.meta.url));
+}
+
+function readList(): unknown {
+  const listPath = join(repoDir(), LIST_NAME);
+  let text: string;
   try {
-    parsed = JSON.parse(raw);
+    text = readFileSync(listPath, "utf8");
+  } catch (err) {
+    abort(`cannot read ${LIST_NAME}: ${(err as Error).message}`);
+  }
+  try {
+    return JSON.parse(text);
   } catch {
-    throw new Error("POSTS.json is not valid JSON");
+    abort(`${LIST_NAME} is not valid JSON`);
   }
-  return parsed;
 }
 
-function extractId(url: string): string | null {
-  const clean = url.split(/[?#]/, 1)[0];
-  if (!STATUS_PATTERN.test(clean)) return null;
-  const match = clean.match(/\/status\/(\d+)$/);
-  return match ? match[1] : null;
+function takePosts(data: unknown): unknown[] {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    abort(`${LIST_NAME} must be an object like {"posts": [...]}`);
+  }
+  const posts = (data as { posts?: unknown }).posts;
+  if (!Array.isArray(posts)) {
+    abort(`${LIST_NAME} must hold a "posts" array`);
+  }
+  if (posts.length > MAX_POSTS) {
+    abort(`${LIST_NAME} lists ${posts.length} posts, more than the ${MAX_POSTS} allowed`);
+  }
+  return posts;
 }
 
-function checkPosts(posts: unknown): CheckedPost[] {
-  if (!posts || typeof posts !== "object" || !Array.isArray((posts as { posts?: unknown }).posts)) {
-    throw new Error('POSTS.json must be an object of the form {"posts": [...]}');
+function dropSuffix(address: string): string {
+  const cut = address.search(/[?#]/);
+  return cut === -1 ? address : address.slice(0, cut);
+}
+
+function rejectPost(shown: string, why: string): never {
+  console.log(`post ${shown}: invalid (${why})`);
+  process.exit(1);
+}
+
+// Returns the status id of one usable entry, or stops the run on a bad one.
+function checkOne(entry: unknown, seen: Set<string>): string {
+  if (typeof entry !== "string") {
+    rejectPost(String(entry), "not a string");
   }
-  const list = (posts as { posts: unknown[] }).posts;
-  if (list.length > MAX_POSTS) {
-    throw new Error(`POSTS.json lists ${list.length} posts; at most ${MAX_POSTS} are allowed`);
+  const bare = dropSuffix(entry);
+  const found = STATUS_ADDRESS.exec(bare);
+  if (found === null) {
+    rejectPost(entry, "not an X status URL");
   }
+  if (seen.has(bare)) {
+    rejectPost(entry, "duplicate URL");
+  }
+  seen.add(bare);
+  return found[2] ?? found[3] ?? "";
+}
+
+function stageCopy(outDir: string): void {
+  try {
+    mkdirSync(outDir, { recursive: true });
+    const target = join(outDir, LIST_NAME);
+    copyFileSync(join(repoDir(), LIST_NAME), target);
+    chmodSync(target, 0o644);
+  } catch (err) {
+    abort(`cannot stage ${LIST_NAME} in ${outDir}: ${(err as Error).message}`);
+  }
+}
+
+function main(): void {
+  const posts = takePosts(readList());
   const seen = new Set<string>();
-  return list.map((entry) => {
-    if (typeof entry !== "string") {
-      throw new Error("every entry in POSTS.json posts must be a string URL");
-    }
-    const id = extractId(entry);
-    const duplicate = id !== null && seen.has(id);
-    if (id !== null) seen.add(id);
-    const reason = id === null ? "not an X status URL" : duplicate ? "duplicate post id" : "";
-    return { url: entry, id: id ?? "", valid: id !== null && !duplicate, reason };
-  });
+  let good = 0;
+  for (const entry of posts) {
+    const id = checkOne(entry, seen);
+    good += 1;
+    console.log(`post ${id}: valid`);
+  }
+  stageCopy(process.env.MAKEFUN_OUTPUT_DIR ?? FALLBACK_OUT_DIR);
+  console.log(`posts: ${posts.length} (${good} valid)`);
 }
 
-function copyPosts(): void {
-  // Copy into the output directory only. The bot directory the harness
-  // hands us (MAKEFUN_BOT_DIR) is the read-only mount of this repository:
-  // writing into it fails, so it is never a copy target.
-  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-  mkdirSync(outputDir, { recursive: true });
-  const target = join(outputDir, "POSTS.json");
-  copyFileSync(POSTS_FILE, target);
-  // copyFileSync preserves the source mode; in the grader the source is
-  // mode 0444, so make the copy plainly readable/writable as 0644.
-  chmodSync(target, 0o644);
-}
-
-// Print one deterministic line per post plus a totals line, so two runs
-// over the same POSTS.json print byte-identical output.
-function printSummary(checked: CheckedPost[]): void {
-  for (const post of checked) {
-    if (post.valid) {
-      console.log(`post ${post.id}: valid`);
-    } else {
-      console.log(`post ${post.url}: invalid (${post.reason})`);
-    }
-  }
-  const validCount = checked.filter((post) => post.valid).length;
-  console.log(`posts: ${checked.length} (${validCount} valid)`);
-}
-
-function main(): number {
-  let checked: CheckedPost[];
-  try {
-    checked = checkPosts(readPosts());
-  } catch (error) {
-    console.error(`error: ${error instanceof Error ? error.message : String(error)}`);
-    return 1;
-  }
-  if (checked.some((post) => !post.valid)) {
-    console.error("error: POSTS.json holds an invalid or duplicated post address");
-    return 1;
-  }
-  try {
-    copyPosts();
-  } catch (error) {
-    console.error(`error: could not copy POSTS.json: ${error instanceof Error ? error.message : String(error)}`);
-    return 1;
-  }
-  printSummary(checked);
-  return 0;
-}
-
-process.exitCode = main();
+main();

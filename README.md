@@ -1,49 +1,17 @@
-# Boost make.fun's newest posts on X
+# boost-x-daily-20261204-0800 — entri Zynth Labs
 
-[![make.fun bounty](https://make.fun/badge/boost-x-daily-20261204-0800.svg)](https://make.fun/bounty/boost-x-daily-20261204-0800)
-[![make.fun rank](https://make.fun/badge/boost-x-daily-20261204-0800/zynthlabsio/boost-x-daily-20261204-entry/rank.svg)](https://make.fun/bounty/boost-x-daily-20261204-0800)
-[![make.fun reward](https://make.fun/badge/boost-x-daily-20261204-0800/zynthlabsio/boost-x-daily-20261204-entry/reward.svg)](https://make.fun/bounty/boost-x-daily-20261204-0800)
+[![make.fun](https://make.fun/badge/boost-x-daily-20261204-0800.svg)](https://make.fun/bounty/boost-x-daily-20261204-0800)
+[![rank](https://make.fun/badge/boost-x-daily-20261204-0800/zynthlabsio/boost-x-daily-20261204-entry/rank.svg)](https://make.fun/bounty/boost-x-daily-20261204-0800)
+[![reward](https://make.fun/badge/boost-x-daily-20261204-0800/zynthlabsio/boost-x-daily-20261204-entry/reward.svg)](https://make.fun/bounty/boost-x-daily-20261204-0800)
 
-Entry for the make.fun bounty
-[boost-x-daily-20261204-0800](https://make.fun/bounty/boost-x-daily-20261204-0800)
-— "Boost make.fun's newest posts on X". Pot $100, 50 paid places
-(#1 $20), entry fee $0. Deadline 2026-12-05T08:00:00Z.
+Entri Zynth Labs untuk kompetisi [boost-x-daily-20261204-0800](https://make.fun/bounty/boost-x-daily-20261204-0800) di [make.fun](https://make.fun). Entri ini mencatat empat quote post dari akun @zynthlabs di X, masing-masing mengutip satu postingan pool @makefunai yang berbeda untuk edisi ini, lengkap dengan kode play masing-masing postingan. Daftar alamat postingannya tersimpan di `POSTS.json`, dan `main.ts` adalah pemeriksa offline yang memvalidasi daftar itu sebelum diserahkan.
 
-## What this entry is
+## Menjalankan pemeriksa
 
-Up to 4 posts of our own on X, each one a quote of — or a direct reply
-to — a different recent post by [@makefunai](https://x.com/makefunai),
-posted from one public account and listed in `POSTS.json`. Each of our
-posts carries make.fun / @makefunai in its own words plus one of our
-make.fun play codes, and we like each @makefunai post we answer before
-submitting.
-
-## How scoring works
-
-The house reads each listed post's counts through FxTwitter at the
-deadline: **2 points per repost, 2 per quote, 1 per like**, summed over
-all listed posts. Replies move nothing; views only break an exact tie.
-The 50 highest-scoring valid entries share the $100.
-
-## Files
-
-- `main.ts` — Node 22, standard library only, no network. Reads
-  `POSTS.json`, checks every address is a well-formed X status URL,
-  prints a deterministic summary, and copies `POSTS.json` into the
-  output directory only (the bot directory is a read-only mount and is
-  never written to).
-- `POSTS.json` — the list of our X posts, `{"posts": [...]}`. Starts
-  empty; the real post addresses are filled in once the quotes are
-  posted on X.
-
-## Run it locally
+Butuh Node.js 22 atau lebih baru. Dari root repo ini:
 
 ```sh
-mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-It exits 0 and prints `posts: N (N valid)` when `POSTS.json` is present
-and every listed address is valid; it exits 1 with a plain error when
-the file is missing, unparseable, holds more than 4 posts, or holds an
-invalid or duplicated address. Run it twice: both runs print the same
-lines and write the same bytes.
+Pemeriksa membaca `POSTS.json`, mencetak satu baris `post <id>: valid` untuk setiap postingan, menyalin `POSTS.json` ke direktori output, lalu menutup dengan ringkasan `posts: <n> (<valid> valid)`. Perintah selesai dengan kode 0 hanya bila semua postingan valid; bila ada yang bermasalah, perintah berhenti dengan kode 1 dan pesan `error: ...`.
